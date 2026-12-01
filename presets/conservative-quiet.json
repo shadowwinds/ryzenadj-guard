@@ -1,0 +1,23 @@
+{
+  "ryzenAdjDir": "",
+  "mode": "blind",
+  "monitorField": "",
+  "dcDebounceCount": 2,
+  "logFile": "",
+  "ac": {
+    "intervalSeconds": 5,
+    "limits": {
+      "tctl_temp": 78,
+      "fast_limit": 35000
+    },
+    "flags": []
+  },
+  "battery": {
+    "intervalSeconds": 10,
+    "limits": {
+      "tctl_temp": 75,
+      "fast_limit": 25000
+    },
+    "flags": []
+  }
+}

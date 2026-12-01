@@ -1,0 +1,22 @@
+name: CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  test-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Run test suite on Windows PowerShell 5.1
+        shell: powershell
+        run: .\tests\Run-Tests.ps1
+
+      - name: Run test suite on PowerShell 7
+        shell: pwsh
+        run: .\tests\Run-Tests.ps1

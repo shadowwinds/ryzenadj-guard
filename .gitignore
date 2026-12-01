@@ -1,0 +1,21 @@
+# Local user config (copy from config/config.example.json or presets/*.json)
+config/config.json
+
+# Runtime logs & diagnostic captures
+logs/
+*.log
+*.log.1
+*.csv
+
+# Never commit third-party RyzenAdj binaries or drivers
+*.exe
+*.dll
+*.sys
+*.zip
+*.7z
+
+# Editor & OS clutter
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
