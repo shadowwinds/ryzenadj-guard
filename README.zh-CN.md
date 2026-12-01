@@ -1,55 +1,55 @@
 # ryzenadj-guard
 
-**让 AMD Ryzen 笔记本在游戏下真正稳住温度墙——不怕厂商 EC 偷偷重置、不怕 `scoop update` 覆盖配置、不怕电源口虚接掉频、零周期卡顿。**
+面向 Windows AMD Ryzen 笔记本的 [RyzenAdj](https://github.com/FlyGoat/RyzenAdj) 后台守护程序、SMU 诊断工具集与温控调优记录。
 
-[English](README.md) | [简体中文](README.zh-CN.md) | [AI Agent 一键引导配置](docs/agent-setup-guide.zh-CN.md)
+[English](README.md) | [简体中文](README.zh-CN.md) | [AI Agent 配置指南](docs/agent-setup-guide.zh-CN.md)
 
 [![CI](https://github.com/shadowwinds/ryzenadj-guard/actions/workflows/ci.yml/badge.svg)](https://github.com/shadowwinds/ryzenadj-guard/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 ---
 
-## 它解决什么痛点？
+## 背景：解决什么问题
 
-如果你用过 [RyzenAdj](https://github.com/FlyGoat/RyzenAdj) 给 AMD 锐龙笔记本控温，大概率踩过这些坑：
+在 AMD 锐龙游戏本上长期使用官方 `readjustService.ps1` 控温时，会反复遇到几个具体问题：
 
-- **游戏一开，温度墙就莫名失效**：厂商 EC / AI 引擎（例如联想拯救者 Legion）在 3A 游戏启动时会静默把 SMU 限制改回 `100°C / 65W`，官方 `readjustService.ps1` 的哨兵监控模式会直接漏检，CPU 一路飙到 99°C。
-- **更新软件配置就没了**：把脚本改在 `Scoop\apps\ryzenadj\current\` 里，每次 `scoop update ryzenadj` 都会把定制内容覆盖清空。
-- **电源线轻轻一碰就掉帧**：老机器 DC 电源口松动，出现 1 秒级瞬时断电，守护脚本立刻把电脑切进 30W 电池档。
-- **排查和读数到处是暗坑**：Renoir 平台上 `ryzenadj.exe` 写入成功仍报崩溃退出码 `0xC0000005`、`ryzenadj -i` 一半概率吐过时假数据、Windows 更新还会悄悄把隐藏的 `powercfg` 参数重置成锁频地雷。
+- **游戏启动后温度墙失效**：厂商 EC / AI 引擎（如联想拯救者 Legion）在 3A 游戏启动时会静默把 SMU 限制改回 `100°C / 65W`，官方哨兵监控模式（`$monitorField`）可能漏检，导致 CPU 飙到 99°C。
+- **`scoop update` 覆盖定制**：直接修改 `Scoop\apps\ryzenadj\current\` 里的脚本，每次更新 RyzenAdj 都会清空个人配置。
+- **电源口虚接误切电池档**：老机器 DC 口轻微晃动产生 1 秒级断电时，脚本会立刻把功耗切到 30W 电池档。
+- **平台与工具链怪癖**：Renoir（4000H 等）上 `ryzenadj.exe` 写参数成功仍退出 `0xC0000005`、`ryzenadj -i` 约一半调用返回过时的默认快照，Windows 更新也会静默重置隐藏的 `powercfg` 项。
 
-## 核心卖点
+## 主要特性
 
-- **真正压得住 3A 游戏的温度墙**：通过 `libryzenadj.dll` 原生 P/Invoke 常驻守护 + 5 秒盲重应用，彻底压住 EC 静默重写。在 Ryzen 7 4800H + RTX 2060 实测中，**3A 游戏峰值从 99.0°C 降至 88.8°C**，平均睿频维持 **4156 MHz**，高精度探针实测**零周期卡顿**（`p99.9 = 0.172 ms`）。
-- **升级无损、免维护**：配置外置在 `config/config.json`，自动通过 Scoop / `PATH` 发现本机 RyzenAdj，用原生 `Register-ScheduledTask` 注册计划任务（无 SID 硬编码、无 XML 编码报错），不夹带任何第三方二进制。
-- **电源口松动防抖**：连续 2 次读到电池才切换电池档（`dcDebounceCount = 2`），过滤 1 秒级虚接断电；附带 `Watch-PowerFlap.ps1` 监听 `Kernel-Power` 105 事件并实时告警。
-- **开箱即用的诊断与避坑套件**：内置 `ryzenadj -i` 双读去噪、六道 SMU 墙主瓶颈定位、轻量浮点稳态压测、5 秒卡顿探针、游戏单核/GPU/温控分类器，以及 `powercfg /qh` 隐藏项安全核查。
-- **AI Agent 友好（一句话自动配好）**：内置 [AGENTS.md](AGENTS.md) 与 7 阶段标准化手册，克隆后丢给 Claude Code / Codex / Antigravity / Cursor，AI 会自动优先通过 Scoop 装工具、只读测基线、找你确认温度目标、注册任务并双读验证。
+- **周期盲重应用（`libryzenadj.dll` P/Invoke）**：插电每 5 秒 / 电池每 10 秒直接刷新 SMU 限制，绕过 EC 重写漏检问题；高精度调度探针实测开销极低（`p99.9 = 0.172 ms`，无 5s 周期性卡顿）。
+- **与 RyzenAdj 安装目录解耦**：独立维护 `config/config.json`，自动从 Scoop 或 `PATH` 查找本机 `ryzenadj`，通过原生 `Register-ScheduledTask` 注册计划任务（无 SID 硬编码、不打包任何第三方二进制）。
+- **电源口抖动防抖**：连续读到 `dcDebounceCount` 次电池状态（默认 2 次）才切电池档，过滤短时虚接；附带 `Watch-PowerFlap.ps1` 监听 `Kernel-Power` 105 事件。
+- **配套诊断与排障脚本**：内置 `ryzenadj -i` 双读过滤、六道 SMU 墙主瓶颈定位、轻量浮点稳态压测、调度延迟探针、游戏单核/GPU/温控瓶颈分析，以及 `powercfg /qh` 隐藏项核查。
+- **附带 AI Agent 配置手册**：提供根目录 [AGENTS.md](AGENTS.md) 与 7 阶段实操文档（[docs/agent-setup-guide.zh-CN.md](docs/agent-setup-guide.zh-CN.md)），克隆后交给 Claude Code / Codex / Antigravity / Cursor 即可按 Scoop 优先流程逐步完成勘测、配置与读回验证。
 
 ---
 
-## 真实对比效果（联想拯救者 82GR · Ryzen 7 4800H + RTX 2060）
+## 实测数据（联想拯救者 82GR · Ryzen 7 4800H + RTX 2060）
 
-| 前台 3A 游戏场景（独显 ~77W 共享热管） | CPU 平均温度 | CPU 峰值温度 | 平均睿频 | 5 秒守护卡顿开销 |
+| 前台 3A 游戏（独显 ~77W 共享热管） | CPU 平均温度 | CPU 峰值温度 | 平均睿频 | 5s 重应用调度延迟 |
 |---|---:|---:|---:|---:|
 | 官方哨兵漏检 EC 重写（被改回 `100°C / 65W`） | 84.6°C | **99.0°C** | 4157 MHz | — |
-| **`ryzenadj-guard`（`tctl=80°C / fast=45W` 5s 盲重应用）** | **80.7°C** | **88.8°C** | **4156 MHz** | **p99.9 = 0.172 ms（无感）** |
+| **`ryzenadj-guard`（`tctl=80°C / fast=45W` 5s 盲重应用）** | **80.7°C** | **88.8°C** | **4156 MHz** | **p99.9 = 0.172 ms** |
 
-完整实测数据与方法论：[Legion 82GR 实测案例](docs/case-study-legion-82gr.md) · [调优与踩坑手册](docs/tuning-and-pitfalls.zh-CN.md)。
+完整测试过程与踩坑记录见：[Legion 82GR 实测案例](docs/case-study-legion-82gr.md) · [调优与踩坑手册](docs/tuning-and-pitfalls.zh-CN.md)。
 
 ---
 
 ## 快速开始
 
-### 方式 A：交给 AI Agent 一步步自动配置（最省心）
+### 方式 A：通过 AI Agent 辅助配置
 
-克隆本仓库后，直接对你的 AI 编程工具（Claude Code / Codex / Antigravity / Cursor）说：
+克隆本仓库后，让你的 AI 编程工具（Claude Code / Codex / Antigravity / Cursor）按指南执行：
 
 > 「按照仓库里的 `AGENTS.md` 和 `docs/agent-setup-guide.zh-CN.md` 帮我给这台笔记本配置 `ryzenadj-guard`，工具优先用 Scoop 安装。」
 
-AI 会自动完成：只读勘测硬件 → Scoop 安装 `ryzenadj` → 读取原厂基线 → 让你确认目标温度墙 → 注册计划任务 → 双读验证生效。
+指南会引导 Agent 依次执行只读环境勘测、Scoop 安装 `ryzenadj`、基线采样、与你确认目标参数、注册计划任务和 SMU 双读校验。
 
-### 方式 B：手动 3 步上手
+### 方式 B：手动配置
 
 1. **安装 RyzenAdj**（推荐 Scoop；也可从 [RyzenAdj Releases](https://github.com/FlyGoat/RyzenAdj/releases) 下载解压并在配置里填 `ryzenAdjDir`）：
    ```powershell

@@ -1,55 +1,55 @@
 # ryzenadj-guard
 
-**Keep your AMD Ryzen laptop cool under gaming load — without OEM firmware resetting your limits, without `scoop update` breaking your scripts, and without micro-stutter.**
+A Windows background guard daemon, diagnostic toolkit, and tuning reference for [RyzenAdj](https://github.com/FlyGoat/RyzenAdj) on AMD Ryzen laptops.
 
-[English](README.md) | [简体中文](README.zh-CN.md) | [AI Agent Auto-Setup](AGENTS.md)
+[English](README.md) | [简体中文](README.zh-CN.md) | [AI Agent Setup Guide](AGENTS.md)
 
 [![CI](https://github.com/shadowwinds/ryzenadj-guard/actions/workflows/ci.yml/badge.svg)](https://github.com/shadowwinds/ryzenadj-guard/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 ---
 
-## The Problem
+## Why This Exists
 
-If you've tried capping temperatures on an AMD Ryzen gaming laptop with [RyzenAdj](https://github.com/FlyGoat/RyzenAdj), you've probably hit at least one of these walls:
+Running upstream RyzenAdj's `readjustService.ps1` daily on AMD Ryzen gaming laptops runs into several recurring issues:
 
-- **Your thermal cap mysteriously stops working mid-game**: Laptop EC / AI Engine firmware (e.g., Lenovo Legion) silently resets SMU limits (`tctl_temp -> 100°C`, `fast_limit -> 65W`) when launching a 3A game — and upstream `readjustService.ps1`'s sentinel mode can miss it completely.
-- **Updating RyzenAdj wipes your setup**: Editing scripts inside `Scoop\apps\ryzenadj\current\` means every `scoop update ryzenadj` erases your tuned values.
-- **Bumping a loose power plug tanks your FPS**: A 1-second AC dropout immediately triggers battery power limits (e.g., 30W) right in the middle of a fight.
-- **Debugging RyzenAdj is full of traps**: `ryzenadj.exe` crashes with `0xC0000005` even when writes succeed, `ryzenadj -i` alternates real telemetry with bogus stale snapshots on Renoir, and Windows updates silently reset hidden `powercfg` settings.
+- **OEM firmware overrides SMU limits mid-game**: Laptop EC / AI Engine firmware (e.g., Lenovo Legion) silently resets `tctl_temp` and `fast_limit` (such as `100°C / 65W`) on 3A game launch. Upstream sentinel monitoring (`$monitorField`) can miss these writes, allowing temperatures to spike to 99°C.
+- **Package upgrades overwrite customizations**: Editing scripts inside `Scoop\apps\ryzenadj\current\` causes `scoop update ryzenadj` to wipe your configuration.
+- **Loose DC jacks trigger false battery throttling**: Brief ~1s AC dropouts immediately switch the daemon into low-wattage battery limits mid-game.
+- **Platform & tooling quirks**: On Renoir (Ryzen 4000H), `ryzenadj.exe` can exit with `0xC0000005` even after a successful write, `ryzenadj -i` intermittently returns alternating stale/default snapshots, and Windows updates quietly reset hidden `powercfg` settings.
 
-## What `ryzenadj-guard` Gives You
+## Features
 
-- **Thermal wall that actually sticks**: Blind periodic reapply (5s AC / 10s Battery via direct `libryzenadj.dll` P/Invoke) defeats OEM EC overrides. Verified on a Ryzen 7 4800H + RTX 2060 laptop: **cut 3A gaming peaks from 99.0°C → 88.8°C** while holding **4156 MHz** avg boost, with **zero periodic stutter** (`p99.9 = 0.172 ms` scheduling latency).
-- **Zero-maintenance & Scoop-upgrade safe**: External `config/config.json` + auto-discovery of your Scoop/PATH RyzenAdj install + native `Register-ScheduledTask` installer (no hardcoded user SIDs or XML encoding bugs). Zero third-party binaries bundled.
-- **Loose DC-jack debounce**: Ignores brief transient AC dropouts (`dcDebounceCount = 2` consecutive battery polls before switching to battery limits), plus a `Kernel-Power` Event 105 audio/log monitor (`Watch-PowerFlap.ps1`).
-- **Battle-tested diagnostics & anti-pitfall toolkit**: Built-in double-read SMU sanitizer, 6-wall bottleneck attribution (`Measure-SmuBottleneck.ps1`), steady-state thermal stress test, cadence stutter probe, game single-thread vs GPU vs SMU classifier, and safe `powercfg /qh` auditor.
-- **AI-Agent Ready (1-Prompt Setup)**: Ships with [AGENTS.md](AGENTS.md) and a deterministic 7-phase runbook so Claude Code, Codex, Antigravity, or Cursor can install RyzenAdj via Scoop, benchmark your machine, configure safe limits, and verify everything for you.
+- **Periodic blind reapply via `libryzenadj.dll` P/Invoke**: Reapplies limits every 5s on AC (10s on battery) regardless of OEM EC resets, with negligible overhead (`p99.9 = 0.172 ms`, zero 5s periodicity).
+- **Decoupled from RyzenAdj binaries**: Keeps your settings in an external `config/config.json`, auto-discovers RyzenAdj from Scoop or `PATH`, and registers a clean logon task via `Register-ScheduledTask` (no hardcoded SIDs, no bundled third-party binaries).
+- **AC/DC flap debounce**: Requires consecutive battery readings (`dcDebounceCount = 2` by default) before switching to battery limits, paired with a `Kernel-Power` Event 105 monitor (`Watch-PowerFlap.ps1`).
+- **Diagnostics & verification scripts**: Double-read SMU sanitizer (`Get-SmuSnapshot`), 6-wall bottleneck attribution (`Measure-SmuBottleneck.ps1`), steady-state thermal stress test, scheduling-latency stutter probe, game bottleneck classifier, and a `powercfg /qh` auditor.
+- **Agent-friendly runbook**: Includes [AGENTS.md](AGENTS.md) and a 7-step setup guide (`docs/agent-setup-guide.md`) so AI coding tools (Claude Code, Codex, Antigravity, Cursor) can install dependencies via Scoop, sample baseline limits, configure `config.json`, and verify readback step-by-step.
 
 ---
 
-## Real-World Result (Lenovo Legion 82GR · Ryzen 7 4800H + RTX 2060)
+## Measured Results (Lenovo Legion 82GR · Ryzen 7 4800H + RTX 2060)
 
-| Scenario (Foreground 3A Gaming, GPU ~77W shared heatpipe) | Avg CPU Temp | Peak CPU Temp | Avg Clock | 5s Stutter Overhead |
+| Foreground 3A Gaming (dGPU ~77W shared heatpipe) | Avg CPU Temp | Peak CPU Temp | Avg Clock | 5s Reapply Latency |
 |---|---:|---:|---:|---:|
 | Upstream sentinel missed EC override (`THM->100°C`, `FAST->65W`) | 84.6°C | **99.0°C** | 4157 MHz | — |
-| **`ryzenadj-guard` (`tctl=80°C`, `fast=45W`, 5s blind reapply)** | **80.7°C** | **88.8°C** | **4156 MHz** | **p99.9 = 0.172 ms (none)** |
+| **`ryzenadj-guard` (`tctl=80°C`, `fast=45W`, 5s blind reapply)** | **80.7°C** | **88.8°C** | **4156 MHz** | **p99.9 = 0.172 ms** |
 
-Full measurements & methodology: [Case Study](docs/case-study-legion-82gr.md) · [Tuning & Pitfalls Handbook](docs/tuning-and-pitfalls.md).
+See [Case Study](docs/case-study-legion-82gr.md) and [Tuning & Pitfalls Handbook](docs/tuning-and-pitfalls.md) for the full dataset and methodology.
 
 ---
 
 ## Quick Start
 
-### Option A: Let an AI Agent Configure Your Laptop (Fastest)
+### Option A: AI-Assisted Setup
 
-Clone this repo and tell your AI coding assistant (Claude Code / Codex / Antigravity / Cursor):
+Clone the repository and point your AI coding tool (Claude Code, Codex, Antigravity, Cursor) to the guide:
 
-> *"Follow `AGENTS.md` and `docs/agent-setup-guide.md` to configure `ryzenadj-guard` for my laptop. Prefer Scoop for installing tools."*
+> *"Follow `AGENTS.md` and `docs/agent-setup-guide.md` to configure `ryzenadj-guard` on this laptop. Prefer Scoop for installing tools."*
 
-The agent will inspect your hardware read-only, install `ryzenadj` via Scoop, measure your stock limits, confirm target temperatures with you, register the scheduled task, and verify live SMU readback.
+The runbook walks through read-only hardware inspection, Scoop installation, stock SMU baseline sampling, user confirmation of target limits, scheduled task registration, and live readback verification.
 
-### Option B: Manual 3-Step Setup
+### Option B: Manual Setup
 
 1. **Install RyzenAdj** (Scoop recommended; or extract official [RyzenAdj release](https://github.com/FlyGoat/RyzenAdj/releases) and set `ryzenAdjDir` in config):
    ```powershell
